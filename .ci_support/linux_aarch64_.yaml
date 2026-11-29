@@ -33,4 +33,4 @@ p11_kit:
 target_platform:
 - linux-aarch64
 zstd:
-- '1.5'
+- '1.6'
