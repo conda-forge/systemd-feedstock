@@ -11,19 +11,21 @@ it, so building against e.g. the 3.10 UAPI headers shipped by a
 CentOS 7-era sysroot fails with "'__NR_openat2' undeclared".
 
 Add the syscalls behind those shims -- plus close_range() and execveat(),
-which the glibc compat wrappers need -- to the generator's list and
-regenerate. The emitted blocks static_assert() against the kernel header
-whenever it does define the number, so this stays self-checking.
+which the glibc compat wrappers need, and io_uring_setup(),
+io_uring_enter() and io_uring_register(), which io-uring-util.c and
+io-uring-filter.c call raw -- to the generator's list and regenerate. The
+emitted blocks static_assert() against the kernel header whenever it does
+define the number, so this stays self-checking.
 ---
- src/include/override/sys/generate-syscall.py |   13 +
- src/include/override/sys/syscall.h           | 1024 +++++++++++++++++-
- 2 files changed, 980 insertions(+), 57 deletions(-)
+ src/include/override/sys/generate-syscall.py |   16 +
+ src/include/override/sys/syscall.h           | 1234 +++++++++++++++++-
+ 2 files changed, 1193 insertions(+), 57 deletions(-)
 
 diff --git a/src/include/override/sys/generate-syscall.py b/src/include/override/sys/generate-syscall.py
-index ba44c93..dcfffa0 100755
+index ba44c93..84a80da 100755
 --- a/src/include/override/sys/generate-syscall.py
 +++ b/src/include/override/sys/generate-syscall.py
-@@ -6,12 +6,25 @@ import sys
+@@ -6,12 +6,28 @@ import sys
  
  # We only generate numbers for a dozen or so syscalls
  SYSCALLS = [
@@ -34,6 +36,9 @@ index ba44c93..dcfffa0 100755
 +    'fsconfig',
 +    'fsmount',
 +    'fsopen',
++    'io_uring_enter',
++    'io_uring_register',
++    'io_uring_setup',
      'kexec_file_load',
 +    'mount_setattr',
 +    'move_mount',
@@ -50,10 +55,10 @@ index ba44c93..dcfffa0 100755
  
  
 diff --git a/src/include/override/sys/syscall.h b/src/include/override/sys/syscall.h
-index da555e7..bb09ca2 100644
+index da555e7..b351e67 100644
 --- a/src/include/override/sys/syscall.h
 +++ b/src/include/override/sys/syscall.h
-@@ -54,142 +54,842 @@
+@@ -54,142 +54,1052 @@
  #    define missing_arch_template 1
  #  endif
  
@@ -548,6 +553,216 @@ index da555e7..bb09ca2 100644
 +#  endif
 +#endif
 +
++#ifndef __IGNORE_io_uring_enter
++#  if defined(__aarch64__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__alpha__)
++#    define systemd_NR_io_uring_enter 536
++#  elif defined(__arc__) || defined(__tilegx__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__arm__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__i386__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__ia64__)
++#    define systemd_NR_io_uring_enter 1450
++#  elif defined(__loongarch_lp64)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__m68k__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(_MIPS_SIM)
++#    if _MIPS_SIM == _MIPS_SIM_ABI32
++#      define systemd_NR_io_uring_enter 4426
++#    elif _MIPS_SIM == _MIPS_SIM_NABI32
++#      define systemd_NR_io_uring_enter 6426
++#    elif _MIPS_SIM == _MIPS_SIM_ABI64
++#      define systemd_NR_io_uring_enter 5426
++#    else
++#      error "Unknown MIPS ABI"
++#    endif
++#  elif defined(__hppa__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__powerpc__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__riscv)
++#    if __riscv_xlen == 32
++#      define systemd_NR_io_uring_enter 426
++#    elif __riscv_xlen == 64
++#      define systemd_NR_io_uring_enter 426
++#    else
++#      error "Unknown RISC-V ABI"
++#    endif
++#  elif defined(__s390__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__sh__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__sparc__)
++#    define systemd_NR_io_uring_enter 426
++#  elif defined(__x86_64__)
++#    if defined(__ILP32__)
++#      define systemd_NR_io_uring_enter (426 | /* __X32_SYSCALL_BIT */ 0x40000000)
++#    else
++#      define systemd_NR_io_uring_enter 426
++#    endif
++#  elif !defined(missing_arch_template)
++#    warning "io_uring_enter() syscall number is unknown for your architecture"
++#  endif
++
++/* may be an (invalid) negative number due to libseccomp, see PR 13319 */
++#  if defined __NR_io_uring_enter && __NR_io_uring_enter >= 0
++#    if defined systemd_NR_io_uring_enter
++static_assert(__NR_io_uring_enter == systemd_NR_io_uring_enter, "");
++#    endif
++#  else
++#    if defined __NR_io_uring_enter
++#      undef __NR_io_uring_enter
++#    endif
++#    if defined systemd_NR_io_uring_enter && systemd_NR_io_uring_enter >= 0
++#      define __NR_io_uring_enter systemd_NR_io_uring_enter
++#    endif
++#  endif
++#endif
++
++#ifndef __IGNORE_io_uring_register
++#  if defined(__aarch64__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__alpha__)
++#    define systemd_NR_io_uring_register 537
++#  elif defined(__arc__) || defined(__tilegx__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__arm__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__i386__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__ia64__)
++#    define systemd_NR_io_uring_register 1451
++#  elif defined(__loongarch_lp64)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__m68k__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(_MIPS_SIM)
++#    if _MIPS_SIM == _MIPS_SIM_ABI32
++#      define systemd_NR_io_uring_register 4427
++#    elif _MIPS_SIM == _MIPS_SIM_NABI32
++#      define systemd_NR_io_uring_register 6427
++#    elif _MIPS_SIM == _MIPS_SIM_ABI64
++#      define systemd_NR_io_uring_register 5427
++#    else
++#      error "Unknown MIPS ABI"
++#    endif
++#  elif defined(__hppa__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__powerpc__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__riscv)
++#    if __riscv_xlen == 32
++#      define systemd_NR_io_uring_register 427
++#    elif __riscv_xlen == 64
++#      define systemd_NR_io_uring_register 427
++#    else
++#      error "Unknown RISC-V ABI"
++#    endif
++#  elif defined(__s390__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__sh__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__sparc__)
++#    define systemd_NR_io_uring_register 427
++#  elif defined(__x86_64__)
++#    if defined(__ILP32__)
++#      define systemd_NR_io_uring_register (427 | /* __X32_SYSCALL_BIT */ 0x40000000)
++#    else
++#      define systemd_NR_io_uring_register 427
++#    endif
++#  elif !defined(missing_arch_template)
++#    warning "io_uring_register() syscall number is unknown for your architecture"
++#  endif
++
++/* may be an (invalid) negative number due to libseccomp, see PR 13319 */
++#  if defined __NR_io_uring_register && __NR_io_uring_register >= 0
++#    if defined systemd_NR_io_uring_register
++static_assert(__NR_io_uring_register == systemd_NR_io_uring_register, "");
++#    endif
++#  else
++#    if defined __NR_io_uring_register
++#      undef __NR_io_uring_register
++#    endif
++#    if defined systemd_NR_io_uring_register && systemd_NR_io_uring_register >= 0
++#      define __NR_io_uring_register systemd_NR_io_uring_register
++#    endif
++#  endif
++#endif
++
++#ifndef __IGNORE_io_uring_setup
++#  if defined(__aarch64__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__alpha__)
++#    define systemd_NR_io_uring_setup 535
++#  elif defined(__arc__) || defined(__tilegx__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__arm__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__i386__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__ia64__)
++#    define systemd_NR_io_uring_setup 1449
++#  elif defined(__loongarch_lp64)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__m68k__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(_MIPS_SIM)
++#    if _MIPS_SIM == _MIPS_SIM_ABI32
++#      define systemd_NR_io_uring_setup 4425
++#    elif _MIPS_SIM == _MIPS_SIM_NABI32
++#      define systemd_NR_io_uring_setup 6425
++#    elif _MIPS_SIM == _MIPS_SIM_ABI64
++#      define systemd_NR_io_uring_setup 5425
++#    else
++#      error "Unknown MIPS ABI"
++#    endif
++#  elif defined(__hppa__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__powerpc__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__riscv)
++#    if __riscv_xlen == 32
++#      define systemd_NR_io_uring_setup 425
++#    elif __riscv_xlen == 64
++#      define systemd_NR_io_uring_setup 425
++#    else
++#      error "Unknown RISC-V ABI"
++#    endif
++#  elif defined(__s390__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__sh__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__sparc__)
++#    define systemd_NR_io_uring_setup 425
++#  elif defined(__x86_64__)
++#    if defined(__ILP32__)
++#      define systemd_NR_io_uring_setup (425 | /* __X32_SYSCALL_BIT */ 0x40000000)
++#    else
++#      define systemd_NR_io_uring_setup 425
++#    endif
++#  elif !defined(missing_arch_template)
++#    warning "io_uring_setup() syscall number is unknown for your architecture"
++#  endif
++
++/* may be an (invalid) negative number due to libseccomp, see PR 13319 */
++#  if defined __NR_io_uring_setup && __NR_io_uring_setup >= 0
++#    if defined systemd_NR_io_uring_setup
++static_assert(__NR_io_uring_setup == systemd_NR_io_uring_setup, "");
++#    endif
++#  else
++#    if defined __NR_io_uring_setup
++#      undef __NR_io_uring_setup
++#    endif
++#    if defined systemd_NR_io_uring_setup && systemd_NR_io_uring_setup >= 0
++#      define __NR_io_uring_setup systemd_NR_io_uring_setup
++#    endif
++#  endif
++#endif
++
 +#ifndef __IGNORE_kexec_file_load
 +#  if defined(__aarch64__)
 +#    define systemd_NR_kexec_file_load 294
@@ -953,7 +1168,7 @@ index da555e7..bb09ca2 100644
  #    endif
  #  endif
  #endif
-@@ -264,6 +964,146 @@ static_assert(__NR_open_tree_attr == systemd_NR_open_tree_attr, "");
+@@ -264,6 +1174,146 @@ static_assert(__NR_open_tree_attr == systemd_NR_open_tree_attr, "");
  #  endif
  #endif
  
@@ -1100,7 +1315,7 @@ index da555e7..bb09ca2 100644
  #ifndef __IGNORE_quotactl_fd
  #  if defined(__aarch64__)
  #    define systemd_NR_quotactl_fd 443
-@@ -473,3 +1313,73 @@ static_assert(__NR_setxattrat == systemd_NR_setxattrat, "");
+@@ -473,3 +1523,73 @@ static_assert(__NR_setxattrat == systemd_NR_setxattrat, "");
  #    endif
  #  endif
  #endif

@@ -1,6 +1,6 @@
 {% set name = "systemd" %}
-{% set version = "262.2" %}
-{% set build = 2 %}
+{% set version = "263" %}
+{% set build = 0 %}
 {% set libudev_abi_version = "1" %}
 {% set libsystemd_abi_version = "0" %}
 
@@ -10,7 +10,7 @@ package:
 
 source:
   url: https://github.com/{{ name }}/{{ name }}/archive/v{{ version }}.tar.gz
-  sha256: 116432ee9dce9bfef4c7da7963c6de41899ab44197f2876ee99545707a5c7c1f
+  sha256: 0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851
   patches:
     - 0001-sys-syscall.h-generate-numbers-for-the-syscalls-our-.patch
     - 0002-uapi-add-linux-kcmp.h.patch
@@ -21,6 +21,7 @@ source:
     - 0007-glibc-back-fill-interfaces-added-after-glibc-2.17.patch
     - 0008-meson-link-libdl-libpthread-and-librt-when-glibc-pre.patch
     - 0009-libc-build-epoll_pwait2-shim-against-pre-5.1-kernel-.patch
+    - 0010-uapi-add-linux-fanotify.h-and-linux-time_types.h.patch
 
 build:
   number: {{ build }}
